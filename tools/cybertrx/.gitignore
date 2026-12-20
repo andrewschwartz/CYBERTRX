@@ -4,3 +4,8 @@ MadMax.html
 *.csv
 *.zst
 *.bz2
+
+*.json
+*.zip
+private/
+reports/

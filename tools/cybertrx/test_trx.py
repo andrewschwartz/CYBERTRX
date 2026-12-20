@@ -56,7 +56,10 @@ class OfflineScenarios(TestCase):
         from passing import trace, CASES
         for case in CASES:
             rows=list(trace(case))
-            self.assertEqual(rows[-1][1], 'Complete' if case in [CASES[0],CASES[1],CASES[3]] else 'Follow')
+            expected = 'Unresolved' if case in CASES[7:] else 'Follow'
+            if case in (CASES[0], CASES[1], CASES[3]):
+                expected = 'Complete'
+            self.assertEqual(rows[-1][1], expected)
             for t,phase,reason,y,v,traffic in rows:
                 for label,dx,l in traffic:
                     if abs(y-l)<.6:

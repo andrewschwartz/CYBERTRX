@@ -19,9 +19,9 @@ for (const h of ['1.25','1.45','1.5','2.0','3.0'])for(const l of ['0.2','0.45','
  count++
 }
 console.log(count,'combinations passed')
-for(const [scenario,phase] of [['Open passing lane','Complete'],['Unknown coverage','Follow'],['Blocked ahead','Follow'],['Fast car from behind','Complete'],['Delayed return','Complete'],['No slower vehicle','Follow'],['Rear coverage lost during check','Follow']]){
+for(const [scenario,phase] of [['Cut-in during pass entry','Unresolved'],['Cut-in during return','Unresolved'],['Coverage lost during return','Unresolved'],['Open passing lane','Complete'],['Unknown coverage','Follow'],['Blocked ahead','Follow'],['Fast car from behind','Complete'],['Delayed return','Complete'],['No slower vehicle','Follow'],['Rear coverage lost during check','Follow']]){
  controls.traffic.value=scenario;controls.traffic.onchange()
- controls.timeline.value=400;controls.timeline.oninput()
+ controls.timeline.value=controls.timeline.max;controls.timeline.oninput()
  assert(controls.phase.textContent.includes(phase))
 }
 console.log('Passing scenarios passed')

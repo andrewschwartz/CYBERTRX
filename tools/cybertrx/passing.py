@@ -1,5 +1,6 @@
 """Offline, scripted two-lane traffic. No device inputs or outputs."""
-CASES = ['Open passing lane','Fast car from behind','Blocked ahead','Delayed return','Unknown coverage','No slower vehicle','Rear coverage lost during check']
+CASES = ['Open passing lane','Fast car from behind','Blocked ahead','Delayed return','Unknown coverage','No slower vehicle','Rear coverage lost during check',
+         'Cut-in during pass entry', 'Cut-in during return', 'Coverage lost during return']
 
 
 def trace(case):
@@ -17,8 +18,16 @@ def trace(case):
     for i in range(401):
         t = i/10
         traffic = [(k, pos + v*t - x, v, lane) for k,pos,v,lane in cars]
+        moving = phase in ('Move left', 'Return')
+        destination = int(phase == 'Move left')
+        if moving and t-start >= 2 and ((case == CASES[7] and destination == 1) or
+                                        (case == CASES[8] and destination == 0)):
+            traffic.append(('cut-in', 12., 19., destination))
+        blind = (case == CASES[4] or (case == CASES[6] and t >= .5) or
+                 (case == CASES[9] and phase == 'Return' and t-start >= 2))
+
         def clear(lane):
-            if case == CASES[4] or (case == CASES[6] and t >= .5):
+            if blind:
                 return False
             for _, dx, v, ln in traffic:
                 if ln != lane:
@@ -35,7 +44,7 @@ def trace(case):
             if v >= 26:
                 reason='No slower lead'
             elif not clear(1):
-                reason='Unknown coverage' if case==CASES[4] or (case==CASES[6] and t>=.5) else 'Left lane occupied or closing'
+                reason='Unknown coverage' if blind else 'Left lane occupied or closing'
             else:
                 reason='Checking left lane'
             ready = ready+1 if reason=='Checking left lane' else 0
@@ -54,7 +63,13 @@ def trace(case):
         z = min(1.,(t-start)/4)
         y = z*z*z*(10-15*z+6*z*z)
         lane = {'Follow':0,'Move left':y,'Pass':1,'Return':1-y,'Complete':0}[phase]
+        # End the experiment at the first failed recheck. No recovery is assumed.
+        if moving and not clear(destination):
+            reason = ('Coverage lost' if blind else 'Traffic conflict') + ' during ' + phase.lower()
+            phase = 'Unresolved'
         yield [t,phase,reason,round(lane,4),round(speed,2),[[k,round(d,1),l] for k,d,_,l in traffic]]
+        if phase == 'Unresolved':
+            return
         # Smoothly match the slower lead when waiting.
         target = 27 if phase!='Follow' or v>=26 else min(27,v+max(0,gap-55)*.12)
         speed += max(-.14,min(.09,target-speed))

@@ -1,4 +1,4 @@
-# CYBERTRX | Mad Max Mode 0.3
+# CYBERTRX | Mad Max Mode 0.4
 
 Offline simulation and longitudinal replay for the Ram DT project. Run these commands from this directory with Python 3.10+ and Node.
 
@@ -7,7 +7,7 @@ Offline simulation and longitudinal replay for the Ram DT project. Run these com
     python3 madmax.py
     node check.cjs
 
-Open MadMax.html and press Play. The simulated truck passes a slower lead and returns in an open lane. Compare fast rear traffic, blocked lanes and loss of rear coverage during the initial check. This model assumes scripted traffic and cannot react to unexpected events mid-maneuver. It cannot control a vehicle or infer lane clearance from real sensors.
+Open MadMax.html and press Play. The simulated truck passes a slower lead and returns in an open lane. Compare fast rear traffic, blocked lanes and loss of rear coverage during the initial check. Scripted mid-move conflicts end the trace without assuming a recovery. It cannot control a vehicle or infer lane clearance from real sensors.
 
 ## Baselines
 
@@ -51,7 +51,7 @@ Upstream references for the adapter are [LogReader](https://github.com/commaai/o
 
 ## Release 0.2 | Passing and steering diagnostics
 
-Open MadMax.html. Choose one of seven scripted scenarios and press Play or drag the passing timeline. The slower lead and neighboring vehicles follow fixed trajectories. The left lane and return lane are screened separately before initiating each move. The model has full synthetic visibility except in the unknown-coverage case. It cannot handle unexpected changes during a maneuver. It does not estimate a clear lane from route data, blind spot flags or cameras. This is a two-lane teaching simulation with no outputs for steering, throttle or braking. The stress tests below it remain independent.
+Open MadMax.html. Choose one of ten scripted scenarios and press Play or drag the passing timeline. The slower lead and neighboring vehicles follow fixed trajectories. The left lane and return lane are screened separately before initiating each move. The model has full synthetic visibility except in the unknown-coverage case. The three interrupted maneuvers stop at the failed recheck. It does not estimate a clear lane from route data, blind spot flags or cameras. This is a two-lane teaching simulation with no outputs for steering, throttle or braking. The stress tests below it remain independent.
 
 Run the stock replay as above. Also run the following from the same environment.
 
@@ -78,3 +78,25 @@ The [testing estimator](https://github.com/StarPilotHQ/StarPilot/blob/9aafb49cf7
     python3 steering_model.py /path/to/first.json /path/to/second.json
 
 The offline low-speed bicycle approximation regresses wheel angle against negative atan(wheelbase × device yaw rate / speed), in degrees. Seven Huber reweightings with a 2-degree transition separate effective turn gain from an intercept. Check sensitivity by dropping one drive at a time. Repeated samples are correlated. The 4–10 m/s screen limits steering rate, lateral acceleration and curvature. The separate near-straight comparison uses 12 m/s or faster, yaw below 0.005 rad/s and steering rate below 2 degrees/s. No installed profile, trim recognition or safety limits change. The fit includes tire compliance, speed scaling, road effects and motion timing. It cannot identify mechanical ratio or sensor zero independently.
+
+## 0.4 offline review
+
+Run from this directory with NumPy installed. Keep private inputs and redirected output outside the checkout. The report includes file stems. Local ignores also cover JSON, archives and private/report folders.
+
+    python3 compare_drives.py /private/path/*.json
+    python3 upstream.py
+    python3 -m unittest -q
+    python3 madmax.py
+    node check.cjs
+
+Use one ordered decoded array per known TRX drive. The near-straight screen follows steering_model.py. Each carState uses prior motion within 150 ms, lateral state within 250 ms and parameter messages within 500 ms. Missing assist stays unknown. Average and total include flagged estimates. False/known counts use offsetOK and totalOK independently when supplied. Covered time sums adjacent qualifying intervals up to 250 ms. Blocks split at longer gaps or 10 seconds. Their median residuals give descriptive 10th–90th percentiles with at least three blocks, including short fragments. This spread is not a confidence interval.
+
+The TRX residual is measured angle minus the factory yaw prediction. Held-out predictions use the gain fitted on other drives without centering. The tighter screen limits motion age to 75 ms. Match within a drive by 1 m/s speed bin, yaw sign and 50 ms motion age bin. Compare equally weighted cell medians and the median paired on-minus-off difference. Dense cells require five rows per state. Dashes indicate missing evidence. Road geometry, driver input, timing and hardware remain uncontrolled.
+
+The dashboard rechecks destination traffic during lane transitions. Two scripted cut-ins and one loss of coverage terminate at the first failed check. Timeline length follows each trace. No emergency maneuver is modeled. The combined following regression intentionally preserves simulated contact at 7.95 s for 2 s headway and 450 ms delay.
+
+### Upstream and longitudinal review, 2026-12-20
+
+upstream.py compares public refs to the last reviewed snapshot and exits 1 on drift. Network errors raise separately. It does not merge or install updates. [StarPilot testing advanced one commit](https://github.com/StarPilotHQ/StarPilot/compare/9aafb49cf7b5af3853bdeee62a3821cec83b6e18...fe2b7d289c14d2c12674b3ad40e96f9506caea0e) covering stop expiry, malformed launches, tests and paired firmware tracking. The checkout retains the earlier parent. The v1.0 tag remains pinned. Master is tracked separately for future drift.
+
+The [v1.0 planner](https://github.com/commaai/openpilot/blob/8773a6b3f7a92479638e2e97829a10d067f61e27/openpilot/selfdrive/controls/lib/longitudinal_planner.py) and this branch publish aTarget and shouldStop. These support replay field comparison only. The local Chrysler interface declares radar unavailable and does not enable Ram longitudinal actuation. Its controller takes CC, CS and now_nanos. The historical donor takes CC and CS, uses a different platform ID and has separate safety code. A direct port is unsupported. Require synchronized plan, lead, cruise, brake and override evidence before evaluating response. Exclude active longitudinal commands from stock comparisons. No changes to runtime identification, firmware, safety checks or controls.
