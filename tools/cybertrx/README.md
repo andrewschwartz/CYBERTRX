@@ -70,3 +70,11 @@ Use the separate RAM_1500_TRX_2023 analysis profile for a known 2023 TRX. Withou
 Supply a private exported replay CSV with route_s, avg_offset_deg, total_offset_deg, avg_valid, total_valid, steering_temp_fault, lat_active and alert. Use True/False or blank for flags. This is the Mad Max replay export format, distinct from the illustrative trx.py output. Each file is independent. Counts represent sampled rows, not events. Absent counters mean no observed match. Gaps or downsampling may hide crossings. The report separates temporary faults from learned-offset validity, with no changes to the readings.
 
 The [testing estimator](https://github.com/StarPilotHQ/StarPilot/blob/9aafb49cf7b5af3853bdeee62a3821cec83b6e18/openpilot/selfdrive/locationd/paramsd.py) checks average and total separately. Absolute readings at or above 10 degrees invalidate the corresponding estimate. Recovery requires below 8. These are software validation thresholds, not alignment specifications. Compare mechanical center, EPS and ABS readings with representative stock TRX drives before attributing bias to trim.
+
+## Stock 35-inch TRX model
+
+[Ram 2023 specifications, Crew Cab steering table, p. 14](https://s3.amazonaws.com/chryslermedia.iconicweb.com/mediasite/specs/2023_RAM_1500_SP2hm4pmdjg37oougooiugcoqvmm.pdf#page=14). Requires NumPy for model analysis and model tests. Keep decoded events outside the repository. Each input contains a chronologically sorted JSON array from trx.decode with calibrated deviceMotion and carState. Explicitly select known TRX drives only.
+
+    python3 steering_model.py /path/to/first.json /path/to/second.json
+
+The offline low-speed bicycle approximation regresses wheel angle against negative atan(wheelbase × device yaw rate / speed), in degrees. Seven Huber reweightings with a 2-degree transition separate effective turn gain from an intercept. Check sensitivity by dropping one drive at a time. Repeated samples are correlated. The 4–10 m/s screen limits steering rate, lateral acceleration and curvature. The separate near-straight comparison uses 12 m/s or faster, yaw below 0.005 rad/s and steering rate below 2 degrees/s. No installed profile, trim recognition or safety limits change. The fit includes tire compliance, speed scaling, road effects and motion timing. It cannot identify mechanical ratio or sensor zero independently.
