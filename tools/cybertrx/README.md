@@ -1,0 +1,62 @@
+# CYBERTRX | Mad Max Mode 0.3
+
+Offline simulation and longitudinal replay for the Ram DT project. Run these commands from this directory with Python 3.10+ and Node.
+
+    python3 -m unittest -v
+    python3 demo.py > synthetic.jsonl
+    python3 madmax.py
+    node check.cjs
+
+Open MadMax.html and press Play. The simulated truck passes a slower lead and returns in an open lane. Compare fast rear traffic, blocked lanes and loss of rear coverage during the initial check. This model assumes scripted traffic and cannot react to unexpected events mid-maneuver. It cannot control a vehicle or infer lane clearance from real sensors.
+
+## Baselines
+
+* [StarPilot 7.0 testing](https://github.com/StarPilotHQ/StarPilot/tree/9aafb49cf7b5af3853bdeee62a3821cec83b6e18) is the parent. This directory leaves the driving stack and safety firmware unchanged.
+* [Openpilot 1.0 time gaps](https://github.com/commaai/openpilot/blob/8773a6b3f7a92479638e2e97829a10d067f61e27/openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/long_mpc.py) supply two numerical comparison inputs. They apply to the following panel only. No MPC, driving model or Autospeed integration is implied.
+* [Vehicle support](https://github.com/commaai/openpilot/blob/8773a6b3f7a92479638e2e97829a10d067f61e27/docs/CARS.md) lists stock ACC for the 2019–24 Ram 1500. Historical [oplongclean](https://github.com/tdb0021/openpilot/tree/4b38dce7e5f55c131dd913a2290e52000f61a013) uses different interfaces. Treat its control code as unvalidated for the TRX and comma four.
+
+
+An offline development branch for the 2023 Ram 1500 TRX (DT) and Comma 4. This is independent experimental software. It has no CAN transmitter, vehicle installation target, or openpilot control hook. Do not install on a driving device.
+
+## Mad Max
+
+Open MadMax.html locally. Compare the combined case with hard braking, then scrub the timeline. The red line marks the first sample at or below zero separation. Contact ends a run. A lead swap at 3 seconds resets the gap and lead speed. A plan outage substitutes zero acceleration after the configured delay. This assumption illustrates a failure case, not a fallback strategy. All 75 traces use the illustrative controller in madmax.py. They are unrelated to the synthetic route below. No real TRX measurements were used for the dynamics.
+
+## Route replay
+
+Python 3.10 or newer. No additional packages for synthetic data.
+
+    python3 -m unittest -v
+    python3 trx.py synthetic.jsonl --out replay.csv
+    python3 madmax.py
+    node check.cjs
+
+The last two commands rebuild the dashboard and test its logic with simulated DOM and canvas objects. Node is optional. Use a fresh output filename each run. demo.py regenerates synthetic.jsonl on standard output.
+
+For real logs, use the Python environment of an openpilot checkout matching the recording with openpilot.tools.lib.logreader available. Pass existing local rlog files from one drive in order starting with segment 0. Avoid mixing forks, routes or duplicate segments.
+
+    python3 trx.py --logs 0/rlog.zst 1/rlog.zst --out drive.csv
+
+Prefer full rlogs. Downsampled qlogs may have missing topics or gaps. The native adapter expects carParams, carState, carControl, longitudinalPlan with aTarget and shouldStop, and optionally liveParameters or vehicleParameters. A schema mismatch needs a matching decoder. No raw log has been tested in this release.
+
+Each carState produces a CSV row. Only stock ACC records with fresh plan/control, enabled assistance, drive gear, valid CAN, no pedal input and vehicle in motion enter the illustrative acceleration model. Stop requests are tagged separately. Rejected rows reset the model. The gap and freshness limits are offline data filters. Residual is a first-order lag of recorded plan acceleration minus measured acceleration. The lag defaults to 0.5 s and is uncalibrated. The first modeled sample after a reset copies observed acceleration. A recorded plan under factory cruise does not predict closed-loop performance.
+
+Use angle_deg, offset_deg and average_deg with lateral, params_valid and average_valid. The summary range includes flagged estimates so failures remain visible. A missing validity field is unknown. Never subtract an inferred offset from the sensor. Compare to synchronized EPS and ABS measurements and verify mechanical center separately.
+
+## Next evidence
+
+Capture existing stock-ACC cruise, deceleration, driver override and a segment containing the offset alert. Compare data completeness, clock alignment and steering estimates before identifying model parameters on one route and evaluating on another. The generic platform identifier cannot distinguish a TRX from other DT trims. A measured vehicle model, independent safety review, bench validation of overrides and OEM emergency braking, and controlled proving-ground validation remain outstanding.
+
+Upstream references for the adapter are [LogReader](https://github.com/commaai/openpilot/blob/master/openpilot/tools/lib/logreader.py), [plan schema](https://github.com/commaai/openpilot/blob/master/openpilot/cereal/log.capnp) and [vehicle schema](https://github.com/commaai/opendbc/blob/master/opendbc/car/car.capnp). The lab runs independently of the parent repository.
+
+## Release 0.2 | Passing and steering diagnostics
+
+Open MadMax.html. Choose one of seven scripted scenarios and press Play or drag the passing timeline. The slower lead and neighboring vehicles follow fixed trajectories. The left lane and return lane are screened separately before initiating each move. The model has full synthetic visibility except in the unknown-coverage case. It cannot handle unexpected changes during a maneuver. It does not estimate a clear lane from route data, blind spot flags or cameras. This is a two-lane teaching simulation with no outputs for steering, throttle or braking. The stress tests below it remain independent.
+
+Run the stock replay as above. Also run the following from the same environment.
+
+    python3 angle.py 0/rlog.zst 1/rlog.zst
+
+The angle report flags recorded English messages containing both angle and offset. It reports first observations of lateral activity and alerts in seconds relative to the first selected topic. A missing event is not proof that an alert never occurred. Sensor screening uses deviceMotion with valid angular velocity, sensors and inputs, absolute device yaw under 0.005 rad/s, at least 12 m/s road speed, under 2 degrees/s steering rate and indicators off. These are analysis filters. Curves, banking, device orientation and driver input can bias the results. A missing category means insufficient qualifying data. Sample counts are correlated. For forks using a different motion topic the low-yaw category may be unavailable. Compare both directions of travel and look for agreement across independent routes. A stable raw angle bias merits verification of mechanical center and vehicle calibration. A changing learned offset with stable raw readings warrants checking the estimator, motion data and vehicle profile. Neither is a diagnosis. Never treat these numbers as an offset to enter.
+
+Testing used synthetic data including a compressed Cap'n Proto round trip, Python unit tests and JS control checks with stub DOM elements. The native openpilot LogReader and real route playback still require a matching local checkout and logs. No vehicle deployment or roadway testing.

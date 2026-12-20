@@ -1,0 +1,6 @@
+__pycache__/
+MadMax.html
+*.jsonl
+*.csv
+*.zst
+*.bz2

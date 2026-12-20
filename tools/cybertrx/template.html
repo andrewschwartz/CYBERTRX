@@ -1,0 +1,43 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>TRX / Mad Max</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101314;color:#f4f6ef;font:16px system-ui}main{max-width:1000px;margin:auto;padding:4vw 20px}header,.flex{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}header,b,label,small{font:600 13px monospace;letter-spacing:1px;text-transform:uppercase;color:#b4bfc0}header{border-bottom:1px solid #465055;padding-bottom:14px}strong{color:#d6ff39}h1{font:italic 1000 clamp(46px,10vw,92px)/.96 system-ui;letter-spacing:-.07em;margin:25px 0 12px}p{color:#b4bfc0;line-height:1.45;margin:12px 0 22px}label{flex:1;min-width:150px}select{display:block;font:16px system-ui;color:white;background:#20272a;padding:11px;width:100%;border:1px solid #495054;border-radius:5px;margin-top:7px}.metrics{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px;margin:24px 0}article{background:#1b2022;border-radius:6px;padding:16px}output{display:block;font-weight:800;font-size:clamp(20px,4vw,36px);margin-top:8px}canvas{width:100%;height:240px;display:block}input{width:100%;accent-color:#d6ff39;margin:14px 0}#read{font:15px monospace;line-height:1.6}footer{border-top:1px solid #465055;padding-top:18px;color:#a3acac;font-size:14px;line-height:1.6} @media(max-width:560px){.metrics{grid-template-columns:1fr 1fr}article:first-child{grid-column:span 2}label:first-child{min-width:100%}}
+</style>
+<main><header><strong>CYBERTRX / Longitudinal lab</strong><span>Offline simulation &nbsp; 0.3</span></header>
+<h1>MAD <strong>MAX</strong></h1>
+PASS_PANEL<p>Stress-test a simulated following controller at 60 mph. The openpilot 1.0 presets compare time gaps only. This simulation uses an illustrative controller.</p>
+<div class=flex><label>Scenario<select id=sc><option value=combined>Combined stress test</option><option value=cruise>Steady cruise</option><option value="cut-in">Close cut-in</option><option value="hard brake">Hard braking</option><option value="planner dropout">Braking + plan loss</option></select></label>
+<label>Time gap<select id=h><option value="1.25">1.25 s · OP 1.0 aggressive</option><option value="1.45">1.45 s · OP 1.0 standard and relaxed</option><option value="1.5">1.5 s</option><option value="2.0" selected>2.0 s</option><option value="3.0">3.0 s</option></select></label>
+<label>Response delay<select id=l><option value="0.2">200 ms</option><option value="0.45" selected>450 ms</option><option value="0.8">800 ms</option></select></label></div>
+<div class=metrics><article><b>Model outcome</b><output id=result></output></article><article><b>Min gap</b><output id=gap></output></article><article><b>Duration</b><output id=dur></output></article></div>
+<div class=flex><b><strong>● TRX</strong> &nbsp; <span style="color:#62caf9">● Lead vehicle</span></b><small>Speed / mph</small></div>
+<canvas id=plot aria-label="Vehicle speeds over time"></canvas><label for=cursor>Scrub timeline</label><input id=cursor type=range min=0 step=1><div id=read aria-live=polite></div><p id=notes></p>
+<footer>All traces are synthetic. This simplified model assumes a fixed delay, a 5 m buffer plus time gap, and at most 4 m/s² of braking. It coasts after a missed plan reaches the model. No AEB, road grade, traction or driver response is modeled. These results do not predict vehicle performance or establish safe settings.</footer></main>
+<script>
+const data=TRACES_HERE;
+const el=id=>document.getElementById(id), cursor=el('cursor'),plot=el('plot');
+let rows;
+function run(){
+ const s=el('sc').value;rows=data[el('h').value][el('l').value][s];
+ const min=Math.min(...rows.map(r=>r.gap)),end=rows.at(-1);
+ el('result').textContent=min<=0?'Contact at '+end.t.toFixed(2)+' s':'No contact';
+ el('result').style.color=min<=0?'#ff845b':'#d6ff39';
+ el('gap').textContent=Math.max(0,min).toFixed(1)+' m';el('dur').textContent=end.t.toFixed(2)+' s';
+ cursor.max=rows.length-1;cursor.value=rows.findIndex(r=>r.gap===min);
+ el('notes').textContent=[s==='cruise'?'Both vehicles hold a constant speed.':'',['combined','cut-in'].includes(s)?'At 3 s a slower vehicle cuts in 24 m ahead.':'',['combined','hard brake','planner dropout'].includes(s)?'At 5 s the lead vehicle brakes at 6 m/s² for three seconds.':'',['combined','planner dropout'].includes(s)?'The planner drops out from 5 to 6.2 s.':''].join(' ');draw()
+}
+function draw(){
+ const r=rows[+cursor.value], mph=v=>(v*2.23694).toFixed(1);
+ el('read').textContent=r.t.toFixed(2)+' s  |  TRX '+mph(r.ego)+' mph  |  Lead '+mph(r.lead)+' mph  |  Gap '+Math.max(0,r.gap).toFixed(1)+' m  '+(r.gap<=0?'· Contact':r.event);
+ const w=plot.clientWidth,d=devicePixelRatio;plot.width=w*d;plot.height=240*d;
+ const c=plot.getContext('2d');c.scale(d,d);c.font='12px monospace';
+ const X=t=>32+(w-65)*t/20,Y=v=>210-v*2.7;
+ c.fillStyle='#acb6b8';c.strokeStyle='#384246';
+ for(let a=0;a<=60;a+=20){c.fillText(a,3,Y(a)+4);c.fillRect(32,Y(a),w-65,.3)}
+ for(let i=0;i<=20;i+=5)c.fillText(i+'s',X(i)-6,232);
+ for(const [k,color] of [['lead','#62caf9'],['ego','#d6ff39']]){
+ c.beginPath();c.strokeStyle=color;c.lineWidth=2.5;for(const a of rows)c.lineTo(X(a.t),Y(a[k]*2.23694));c.stroke()}
+ c.fillStyle='#fff';c.fillRect(X(r.t),24,1,187);
+ if(rows.at(-1).gap<=0){c.fillStyle='#ff845b';c.fillRect(X(rows.at(-1).t),20,2,191)}
+}
+document.querySelectorAll('select').forEach(e=>e.onchange=run);cursor.oninput=draw;window.onresize=draw;run()
+</script></html>
